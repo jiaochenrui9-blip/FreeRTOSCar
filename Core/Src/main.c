@@ -27,8 +27,8 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "car.h"
-#include "servo.h"
-
+#include "Encoder.h"
+#include "PID.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -38,6 +38,13 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
+#define SPEED_PID_KP 1.0f
+#define SPEED_PID_KI 0.0f
+#define SPEED_PID_KD 0.0f
+#define SPEED_PID_OUT_MIN 0.0f
+#define SPEED_PID_OUT_MAX 100.0f
+#define SPEED_PID_INTEGRAL_MIN -100.0f
+#define SPEED_PID_INTEGRAL_MAX 100.0f
 
 /* USER CODE END PD */
 
@@ -49,7 +56,24 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-
+PID_TypeDef LeftPID={
+  .Kp=0,
+  .Ki=0,
+  .Kd=0,
+  .integralMax = 0,
+  .integralMin = 0,
+  .outMax = 0,
+  .outMin = 0,
+};
+PID_TypeDef RightPID={
+  .Kp=0,
+  .Ki=0,
+  .Kd=0,
+  .integralMax = 0,
+  .integralMin = 0,
+  .outMax = 0,
+  .outMin = 0,
+};
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -61,6 +85,36 @@ extern uint8_t rxData;
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+static uint32_t PIDOutToCompare(float out)
+{
+  uint32_t arr;
+  uint32_t compare;
+
+  if (out <= 0.0f)
+  {
+    return 0;
+  }
+
+  if (out > 100.0f) //输出限幅
+  {
+    out = 100.0f;
+  }
+
+  arr = __HAL_TIM_GET_AUTORELOAD(&htim1);
+  compare = (uint32_t)(((float)(arr + 1U) * out) / 100.0f);
+  if (compare > arr)
+  {
+    compare = arr;
+  }
+
+  return compare;
+}
+
+static void Motor_SetPIDOut(float leftOut, float rightOut)
+{
+  __HAL_TIM_SET_COMPARE(&htim1, TIM_CHANNEL_1, PIDOutToCompare(leftOut));
+  __HAL_TIM_SET_COMPARE(&htim1, TIM_CHANNEL_4, PIDOutToCompare(rightOut));
+}
 
 /* USER CODE END 0 */
 
@@ -102,8 +156,24 @@ int main(void)
   User_MotorGPIO_Init();
   HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_1);
   HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_4);
+  PID_Init(&LeftPID,
+           SPEED_PID_KP,
+           SPEED_PID_KI,
+           SPEED_PID_KD,
+           SPEED_PID_OUT_MIN,
+           SPEED_PID_OUT_MAX,
+           SPEED_PID_INTEGRAL_MIN,
+           SPEED_PID_INTEGRAL_MAX);
+  PID_Init(&RightPID,
+           SPEED_PID_KP,
+           SPEED_PID_KI,
+           SPEED_PID_KD,
+           SPEED_PID_OUT_MIN,
+           SPEED_PID_OUT_MAX,
+           SPEED_PID_INTEGRAL_MIN,
+           SPEED_PID_INTEGRAL_MAX);
+  Encoder_Init();
   Car_Init();
-  Servo_Init();
   /* USER CODE END 2 */
 
   /* Init scheduler */
@@ -177,6 +247,7 @@ void SystemClock_Config(void)
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 {
   /* USER CODE BEGIN Callback 0 */
+  static uint8_t encoderSampleTick = 0;
 
   /* USER CODE END Callback 0 */
   if (htim->Instance == TIM4)
@@ -184,6 +255,40 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
     HAL_IncTick();
   }
   /* USER CODE BEGIN Callback 1 */
+  if (htim->Instance == TIM4)
+  {
+    encoderSampleTick++;
+    if (encoderSampleTick >= ENCODER_SAMPLE_PERIOD_MS)
+    {
+      encoderSampleTick = 0;
+      Encoder_Update10ms();
+      float LeftSpeed=SpeedAbs(Encoder_GetSpeedRPS(ENCODER_LEFT));
+      float RightSpeed=SpeedAbs(Encoder_GetSpeedRPS(ENCODER_RIGHT));
+      float LeftOut = 0.0f;
+      float RightOut = 0.0f;
+
+      if (LeftPID.target <= 0.0f)
+      {
+        PID_Reset(&LeftPID);
+      }
+      else
+      {
+        LeftOut = PID_Calculate(&LeftPID, LeftSpeed);
+      }
+
+      if (RightPID.target <= 0.0f)
+      {
+        PID_Reset(&RightPID);
+      }
+      else
+      {
+        RightOut = PID_Calculate(&RightPID, RightSpeed);
+      }
+
+      Motor_SetPIDOut(LeftOut, RightOut);
+
+    }
+  }
 
   /* USER CODE END Callback 1 */
 }

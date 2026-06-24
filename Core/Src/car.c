@@ -5,19 +5,22 @@
 #include "car.h"
 
 #include "tim.h"
-#define LEFT_IN1_GPIO_PORT      GPIOA
-#define LEFT_IN1_GPIO_PIN       GPIO_PIN_0
+#define LEFT_IN1_GPIO_PORT      GPIOB
+#define LEFT_IN1_GPIO_PIN       GPIO_PIN_12
 
-#define LEFT_IN2_GPIO_PORT      GPIOA
-#define LEFT_IN2_GPIO_PIN       GPIO_PIN_1
+#define LEFT_IN2_GPIO_PORT      GPIOB
+#define LEFT_IN2_GPIO_PIN       GPIO_PIN_13
 
-#define RIGHT_IN1_GPIO_PORT     GPIOA
-#define RIGHT_IN1_GPIO_PIN      GPIO_PIN_2
+#define RIGHT_IN1_GPIO_PORT     GPIOB
+#define RIGHT_IN1_GPIO_PIN      GPIO_PIN_14
 
-#define RIGHT_IN2_GPIO_PORT     GPIOA
-#define RIGHT_IN2_GPIO_PIN      GPIO_PIN_3
+#define RIGHT_IN2_GPIO_PORT     GPIOB
+#define RIGHT_IN2_GPIO_PIN      GPIO_PIN_15
 
 #define CAR_SPEED               60
+
+
+
 void Car_Stop(void)
 {
     HAL_GPIO_WritePin(LEFT_IN1_GPIO_PORT, LEFT_IN1_GPIO_PIN, GPIO_PIN_RESET);
@@ -70,10 +73,22 @@ void Car_Init(void)
 {
     Car_Stop();
 }
+
 void Car_SetSpeed(uint8_t speed)
 {
-    uint32_t period = __HAL_TIM_GET_AUTORELOAD(&htim1) + 1U;
-    uint32_t pulse = period * speed / 100U;
+    uint32_t arr = __HAL_TIM_GET_AUTORELOAD(&htim1);
+    uint32_t pulse;
+
+    if (speed > 100U)
+    {
+        speed = 100U;
+    }
+
+    pulse = (arr + 1U) * speed / 100U;
+    if (pulse > arr)
+    {
+        pulse = arr;
+    }
 
     __HAL_TIM_SET_COMPARE(&htim1, TIM_CHANNEL_1, pulse);
     __HAL_TIM_SET_COMPARE(&htim1, TIM_CHANNEL_4, pulse);

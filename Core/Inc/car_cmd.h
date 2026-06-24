@@ -22,7 +22,7 @@ typedef struct
 typedef struct
 {
     Car_State motion;
-    uint8_t speed;
+    float target;
 } Car_Status_t;
 
 #endif /* FREEROTSCAR_CAR_CMD_H */
